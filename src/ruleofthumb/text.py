@@ -115,16 +115,14 @@ class RoTText(RoT):
         return mask[:, None, :, None].to(imp.dtype) * imp
 
     def stochastic_importance(self, points, mask=None):
+        return self._token_keep(points, mask)[:, None, :, None] * self.importance(points, mask=mask)
+
+    def _token_keep(self, points, mask):
+        """One keep/drop draw per token ``(N, T)``, zero on padding."""
+        keep = (torch.rand(points.shape[0], points.shape[1], device=self.device) > self.dropout_rate).float()
         if mask is not None:
-            mask = torch.as_tensor(mask, device=self.device)
-        imp = self.importance(points, mask=mask)
-        token_dim = 1
-        keep = (
-            torch.rand(points.shape[0], points.shape[token_dim], device=self.device) > self.dropout_rate
-        ).float()
-        if mask is not None:
-            keep = keep * mask.to(keep.dtype)
-        return keep[:, None, :, None] * imp
+            keep = keep * torch.as_tensor(mask, device=self.device).to(keep.dtype)
+        return keep
 
     def score(self, points, mask=None, *, sample_chunk=None, class_chunk=None):
         """Length-normalised class scores on the host: always CPU."""
@@ -144,8 +142,12 @@ class RoTText(RoT):
         return score.cpu()
 
     def loss(self, points, target, mask=None):
-        response = self.stochastic_importance(points, mask=mask)
-        response = response.reshape(points.shape[0], self.classes, -1).sum(-1)
+        # = stochastic_importance summed over tokens and dims, without the (N, K, T, E) tensor:
+        #   sum_t keep_t sum_e a_ke (x_te + b_ke) = sum_e a_ke (sum_t keep_t x_te) + (sum_t keep_t) sum_e a_ke b_ke
+        points = torch.as_tensor(points, device=self.device)
+        keep = self._token_keep(points, mask)
+        kept = torch.einsum("nt,nte->ne", keep, self._respond(points))
+        response = kept @ self.a.T + keep.sum(1, keepdim=True) * (self.a * self.b).sum(1)[None]
         response = response + self.g[None]
         base_loss = self.objective(response, target)
 
