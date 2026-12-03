@@ -73,9 +73,9 @@ class RoTText(RoT):
         fills the full tensor chunk by chunk.
         """
         sample_chunk, class_chunk = _resolve_chunks(sample_chunk, class_chunk)
-        points = torch.as_tensor(points, device=self.device)
+        points = torch.as_tensor(points)  # left where it is; one chunk at a time goes to the device
         if mask is not None:
-            mask = torch.as_tensor(mask, device=self.device)
+            mask = torch.as_tensor(mask)
         n, tokens = points.shape[0], points.shape[1]
         if granularity == "unit":
             out_shape = (n, self.classes, tokens)
@@ -87,8 +87,8 @@ class RoTText(RoT):
         out = torch.zeros(out_shape, dtype=torch.float32, device=self.device)
         with torch.no_grad():
             for s in range(0, n, sample_chunk):
-                resp = self._respond(points[s : s + sample_chunk])
-                mm = None if mask is None else mask[s : s + sample_chunk].to(torch.float32)
+                resp = self._respond(points[s : s + sample_chunk].to(self.device))
+                mm = None if mask is None else mask[s : s + sample_chunk].to(self.device, torch.float32)
                 for k in range(0, self.classes, class_chunk):
                     a = self.a[k : k + class_chunk]
                     b = self.b[k : k + class_chunk]
@@ -175,11 +175,9 @@ class RoTText(RoT):
     ):
         # Unlike the tabular ``RoT.fit``: no projection of ``b`` onto the data
         # range, zero initialisation instead of mean-centering, as in the
-        # original text-experiment copies.
-        points = torch.as_tensor(points, device=self.device)
+        # original text-experiment copies. The data is not moved to the device:
+        # training_loop sends one batch at a time.
         classifier_response = torch.as_tensor(classifier_response, device=self.device)
-        if mask is not None:
-            mask = torch.as_tensor(mask, device=self.device)
         if seed is not None:
             torch.manual_seed(seed)
         with torch.no_grad():
