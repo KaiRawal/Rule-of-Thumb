@@ -26,7 +26,7 @@ DEFAULT_SPACE = {
     "weight_decay": [0.0, 0.01, 0.05],
 }
 
-_FACTORIES = {"tabular": fit_tabular, "text": fit_text, "image": fit_image}
+_FACTORIES = {"tabular": fit_tabular, "text": fit_text, "image": fit_image}  # called with tune=None: the recursion guard
 
 
 @dataclasses.dataclass(frozen=True)
@@ -214,12 +214,12 @@ def autotune(
     for i, params in enumerate(_candidates(space, search, n_candidates, seed)):
         candidate_seed = None if seed is None else seed + i
         candidate = factory(
-            y_train, x_train, seed=candidate_seed, device=device, n_classes=n_classes, **train_kwargs, **params
+            y_train, x_train, tune=None, seed=candidate_seed, device=device, n_classes=n_classes, **train_kwargs, **params
         )
         score = _SCORINGS[scoring](candidate, x_val, y_val, mask=val_mask)
         trials.append({"params": params, "score": score})
     trials.sort(key=lambda trial: trial["score"], reverse=True)
 
     best = trials[0]
-    explainer = factory(y_outputs, x_inputs, seed=seed, device=device, n_classes=n_classes, **model_kwargs, **best["params"])
+    explainer = factory(y_outputs, x_inputs, tune=None, seed=seed, device=device, n_classes=n_classes, **model_kwargs, **best["params"])
     return AutotuneResult(explainer=explainer, best_params=best["params"], best_score=best["score"], trials=trials)

@@ -241,7 +241,29 @@ keyword (`nonlinear`, `l1_penalty`, `mask`, ...) is forwarded to both the
 candidate fits and the final refit. Dropout is not searched — it is fixed
 at 0.5 by the method (every partial observation equally likely).
 
-The factory defaults (`epochs=500, batch_size=5000`) suit tiny inputs.
+#### Tuning from any fit with `tune=True`
+
+`fit`, `fit_tabular`, `fit_text` and `fit_image` run the fixed fit by
+default (`tune=None`): exactly the arguments you pass. `tune=True` calls
+`rot.autotune` for you and returns the refit winner with the search's
+outcome attached; the searched settings then come from the search space,
+so values passed for them are not used. A dict passes options through to
+`rot.autotune` (`search`, `space`, `n_candidates`, `scoring`,
+`validation_split`; unknown keys raise):
+
+```python
+exp = rot.fit_tabular(labels, X, seed=0, tune=True)    # runs rot.autotune, then refits the best settings
+exp.best_params_    # same as result.best_params
+exp.best_score_     # its held-out agreement
+
+exp = rot.fit_tabular(labels, X, tune={"search": "grid", "space": {"epochs": [100, 300]}})
+```
+
+A default search fits eight candidates plus the final refit. To make it
+cheaper, search fewer candidates (`tune={"n_candidates": 4}`) or narrow
+the space.
+
+The fixed-fit defaults (`epochs=500, batch_size=5000`) suit tiny inputs.
 Scale them to the data: small tabular batches fit anywhere, while 96px
 images want `batch_size=16–64` with modest epochs. A `batch_size` larger
 than N warns (training runs full-batch).
@@ -425,9 +447,10 @@ custom callable over the binary counts `(tp, fp, fn, tn)`.
 
 - **Rectangular batches.** Inputs are stored as rectangular tensors; use
   `pad_sequences` / `pad_images` plus masks for ragged or mixed-size data.
-- **Memory on real-size inputs.** Factory defaults (`epochs=500`,
-  `batch_size=5000`) suit toy data; on real datasets pass explicit small
-  values (e.g. 96px images: `epochs=30`, `batch_size=16-64`) and keep
+- **Memory on real-size inputs.** The fixed-fit defaults (`tune=None`:
+  `epochs=500`, `batch_size=5000`) suit toy data; on real datasets either
+  search with `tune=True` or pass explicit small values (e.g. 96px images:
+  `epochs=30`, `batch_size=16-64`), and keep
   inputs in uint8 on disk, converting per batch. Batches larger than `N`
   warn and run full-batch.
 - Reveal-curve granularity must match between `get_order` and

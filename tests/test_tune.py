@@ -224,3 +224,35 @@ def test_autotune_forwards_model_kwargs():
 
     assert result.explainer.model.nonlinear_spec is not None
     assert set(result.best_params) == set(space)
+
+
+def test_tune_flag_attaches_params_only_when_tuning():
+    x, y = _separable_dataset()
+    tuned = fit_tabular(y, x, tune=True, n_classes=2)
+    assert tuned.best_params_ is not None and tuned.best_score_ is not None
+    fixed = fit_tabular(y, x, tune=None, n_classes=2)
+    assert not hasattr(fixed, "best_params_")  # the fixed fit attaches nothing
+    default = fit_tabular(y, x, epochs=20, n_classes=2)
+    assert not hasattr(default, "best_params_")  # tuning is off by default
+
+
+def test_tune_none_and_false_give_the_same_fixed_fit():
+    x, y = _separable_dataset()
+    a = fit_tabular(y, x, tune=None, epochs=50, learning_rate=0.05, seed=0, n_classes=2)
+    b = fit_tabular(y, x, tune=False, epochs=50, learning_rate=0.05, seed=0, n_classes=2)
+    assert np.allclose(a.get_explanation(x), b.get_explanation(x))
+
+
+def test_bad_tune_value_raises():
+    x, y = _separable_dataset()
+    with pytest.raises(TypeError, match="tune must be"):
+        fit_tabular(y, x, tune="yes", n_classes=2)
+
+
+def test_recursion_guard_candidates_fit_with_tuning_off():
+    from ruleofthumb import tune
+
+    assert tune._FACTORIES["tabular"] is fit_tabular  # autotune calls the real factory with tune=None
+    x, y = _separable_dataset()
+    result = fit_tabular(y, x, tune=True, n_classes=2)  # would recurse forever without the tune=None guard
+    assert result.best_params_ is not None
