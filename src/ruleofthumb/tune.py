@@ -12,6 +12,9 @@ from __future__ import annotations
 
 import dataclasses
 import itertools
+import os
+import shutil
+import tempfile
 from typing import Any
 
 import numpy as np
@@ -109,6 +112,20 @@ def _split_kwargs(kwargs, indices, n):
     return {key: _split_value(value, indices, n) for key, value in kwargs.items()}
 
 
+def _to_disk(arrays, folder):
+    """Write each array to ``folder`` as ``.npy`` and reopen it memory-mapped.
+
+    Copy-on-write (``mmap_mode="c"``): the maps are writable, so the factories wrap them without copying,
+    and nothing is ever written back to the files.
+    """
+    out = {}
+    for name, array in arrays.items():
+        path = os.path.join(folder, f"{name}.npy")
+        np.save(path, np.ascontiguousarray(array))
+        out[name] = np.load(path, mmap_mode="c")
+    return out
+
+
 def _agreement_score(explainer, x_val, y_val, mask=None):
     """Plain held-out agreement: surrogate predictions vs black-box labels.
 
@@ -147,6 +164,7 @@ def autotune(
     device: Any | None = None,
     n_classes: int | None = None,
     scoring: str = "agreement",
+    cache_dir: str | os.PathLike | bool = True,
     **model_kwargs: Any,
 ) -> AutotuneResult:
     """Search the training hyperparameters and return the best fitted explainer.
@@ -174,6 +192,11 @@ def autotune(
             (the surrogate's predicted-class accuracy at full reveal)
             instead. Reveal-based scoring runs only when named here.
         seed: controls the split, candidate sampling and candidate fits.
+        cache_dir: where the search keeps its train / validation arrays.
+            ``True`` (default) writes them to a temporary folder and reads
+            them back memory-mapped, deleting the folder when the search
+            ends; a path writes them there and keeps the files; ``False``
+            keeps everything in memory. Raw strings always stay in memory.
         device: forwarded to the factories.
         n_classes: forwarded to the factories; inferred from
             ``len(unique(y_outputs))`` when omitted.
@@ -205,19 +228,30 @@ def autotune(
         n_classes = len(np.unique(labels))
 
     train_idx, val_idx = _split(len(inputs), validation_split, seed)
-    x_train, y_train = _subset(inputs, train_idx), labels[train_idx]
-    x_val, y_val = _subset(inputs, val_idx), labels[val_idx]
+    y_train, y_val = labels[train_idx], labels[val_idx]
+    folder = None
+    if cache_dir is False or isinstance(inputs, list):
+        x_train, x_val = _subset(inputs, train_idx), _subset(inputs, val_idx)
+    else:  # the search reads its data from disk, not RAM
+        folder = tempfile.mkdtemp(prefix="rot_autotune_") if cache_dir is True else os.fspath(cache_dir)
+        os.makedirs(folder, exist_ok=True)
+        stored = _to_disk({"x_train": inputs[train_idx], "x_val": inputs[val_idx]}, folder)
+        x_train, x_val = stored["x_train"], stored["x_val"]
     train_kwargs = _split_kwargs(model_kwargs, train_idx, len(inputs))
     val_mask = _split_value(model_kwargs.get("mask"), val_idx, len(inputs))
 
     trials = []
-    for i, params in enumerate(_candidates(space, search, n_candidates, seed)):
-        candidate_seed = None if seed is None else seed + i
-        candidate = factory(
-            y_train, x_train, seed=candidate_seed, device=device, n_classes=n_classes, **train_kwargs, **params
-        )
-        score = _SCORINGS[scoring](candidate, x_val, y_val, mask=val_mask)
-        trials.append({"params": params, "score": score})
+    try:
+        for i, params in enumerate(_candidates(space, search, n_candidates, seed)):
+            candidate_seed = None if seed is None else seed + i
+            candidate = factory(
+                y_train, x_train, seed=candidate_seed, device=device, n_classes=n_classes, **train_kwargs, **params
+            )
+            score = _SCORINGS[scoring](candidate, x_val, y_val, mask=val_mask)
+            trials.append({"params": params, "score": score})
+    finally:
+        if cache_dir is True and folder is not None:  # ponytail: on Windows still-mapped files can outlive this
+            shutil.rmtree(folder, ignore_errors=True)
     trials.sort(key=lambda trial: trial["score"], reverse=True)
 
     best = trials[0]
