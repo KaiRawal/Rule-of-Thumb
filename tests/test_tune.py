@@ -224,3 +224,18 @@ def test_autotune_forwards_model_kwargs():
 
     assert result.explainer.model.nonlinear_spec is not None
     assert set(result.best_params) == set(space)
+
+
+def test_plateau_stop_reaches_fit_through_factory_and_autotune():
+    """patience= reaches the fit through the factory and through autotune
+    (refit), trimming below the epoch cap — fit-to-convergence (ToDo 20)."""
+    x, y = _separable_dataset()
+    full = fit_tabular(y, x, n_classes=2, seed=0, epochs=400, patience=None)
+    stopped = fit_tabular(y, x, n_classes=2, seed=0, epochs=400, patience=3)
+    assert len(full.model.training_loss) == 400  # default off: runs the cap
+    assert len(stopped.model.training_loss) < 400  # plateau-stops
+
+    tuned = autotune(y, x, modality="tabular", search="grid", seed=0, patience=3,
+                     space={"learning_rate": [0.05], "epochs": [400], "batch_size": [500]})
+    assert tuned.best_params["epochs"] == 400
+    assert len(tuned.explainer.model.training_loss) < 400  # the refit plateau-stops too

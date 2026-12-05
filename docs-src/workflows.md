@@ -29,6 +29,18 @@ and the final refit. The defaults suit tiny inputs — do scale `epochs`
 and `batch_size` (16–64 is a sensible neighbourhood) to the size of
 your own data.
 
+## Stopping once the fit stops improving
+
+Rather than guess `epochs`, let training stop itself: with
+`patience=3`, agreement is checked every `check_every=10` epochs and
+training ends after three checks without a gain of at least
+`min_delta=1e-3`. `epochs` becomes the upper limit. It is off by default;
+pass it to `rot.autotune` and every candidate and the refit stop early.
+
+```python
+exp = rot.fit_tabular(y_answers, X, epochs=2000, patience=3, seed=0)
+```
+
 ## Saving your work so you don't refit
 
 ```python
