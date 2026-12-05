@@ -218,7 +218,9 @@ def autotune(
         )
         score = _SCORINGS[scoring](candidate, x_val, y_val, mask=val_mask)
         trials.append({"params": params, "score": score})
-    trials.sort(key=lambda trial: trial["score"], reverse=True)
+    # best score first; ties break toward the cheaper fit (fewer epochs, then larger batch) for determinism
+    trials.sort(key=lambda trial: (-trial["score"], trial["params"].get("epochs", 0),
+                                   -trial["params"].get("batch_size", 0)))
 
     best = trials[0]
     explainer = factory(y_outputs, x_inputs, seed=seed, device=device, n_classes=n_classes, **model_kwargs, **best["params"])
