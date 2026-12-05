@@ -246,6 +246,21 @@ Scale them to the data: small tabular batches fit anywhere, while 96px
 images want `batch_size=16–64` with modest epochs. A `batch_size` larger
 than N warns (training runs full-batch).
 
+### Measuring fit quality
+
+`Explainer.evaluate(x, y)` reports how well a fitted explainer copies the
+black box on any data you pass (ideally held out). It never refits.
+
+```python
+report = exp.evaluate(X_test, y_test)                   # {"agreement": ...}; warns below 0.75
+report = exp.evaluate(X_test, y_test, reveal=True)      # + reveal_auc, reveal_auc_random, reveal_gap
+report = exp.evaluate(X_test, y_test, rationales=mask)  # + rationale_auroc vs a random baseline
+```
+
+`reveal_gap` is the reveal-curve area minus that of a seeded random order;
+`rationales` is a boolean array of human-marked units shaped like the
+reveal units (`(N, T)` text, `(N, H, W)` images, `(N, D)` tabular).
+
 ### Saving and loading
 
 Fitted explainers round-trip through `Explainer.save` / `load_explainer`
