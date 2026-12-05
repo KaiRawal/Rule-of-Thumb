@@ -4,8 +4,9 @@ Keras-tuner-style search over the exposed training hyperparameters
 (``learning_rate``, ``batch_size``, ``epochs``, ``weight_decay``):
 candidates are fitted on a seeded train split, scored on held-out data
 (by plain agreement unless ``scoring="reveal"`` is named), and the
-winner is refit on all data. Dropout is
-a fixed method constant (0.5) and is never searched.
+winner is refit on all data. A candidate that runs out of memory is
+recorded and skipped, not fatal. Dropout is a fixed method constant (0.5)
+and is never searched.
 """
 
 from __future__ import annotations
@@ -90,6 +91,14 @@ def _subset(inputs, indices):
     if isinstance(inputs, list):
         return [inputs[i] for i in indices]
     return inputs[indices]
+
+
+def _is_oom(exc):
+    """True for an out-of-memory error (CUDA or CPU); the only candidate failure autotune skips."""
+    if isinstance(exc, MemoryError):
+        return True
+    message = str(exc).lower()
+    return isinstance(exc, RuntimeError) and any(s in message for s in ("out of memory", "allocate"))
 
 
 def _split_value(value, indices, n):
@@ -213,11 +222,21 @@ def autotune(
     trials = []
     for i, params in enumerate(_candidates(space, search, n_candidates, seed)):
         candidate_seed = None if seed is None else seed + i
-        candidate = factory(
-            y_train, x_train, seed=candidate_seed, device=device, n_classes=n_classes, **train_kwargs, **params
-        )
+        try:  # guard the fit only (where OOM happens); a scoring error is a real bug and propagates
+            candidate = factory(
+                y_train, x_train, seed=candidate_seed, device=device, n_classes=n_classes, **train_kwargs, **params
+            )
+        except (RuntimeError, MemoryError) as exc:  # an OOM candidate must not kill the search; real bugs still raise
+            if not _is_oom(exc):
+                raise
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+            trials.append({"params": params, "score": float("-inf"), "error": repr(exc)})
+            continue
         score = _SCORINGS[scoring](candidate, x_val, y_val, mask=val_mask)
         trials.append({"params": params, "score": score})
+    if all(trial["score"] == float("-inf") for trial in trials):
+        raise RuntimeError("every autotune candidate failed; see trial['error'] in the result's .trials")
     trials.sort(key=lambda trial: trial["score"], reverse=True)
 
     best = trials[0]

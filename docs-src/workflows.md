@@ -29,6 +29,9 @@ and the final refit. The defaults suit tiny inputs — do scale `epochs`
 and `batch_size` (16–64 is a sensible neighbourhood) to the size of
 your own data.
 
+A candidate that runs out of memory is skipped rather than ending the
+search.
+
 ## Saving your work so you don't refit
 
 ```python
