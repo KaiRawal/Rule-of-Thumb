@@ -1,11 +1,12 @@
 """Automatic hyperparameter tuning for RoT explainers.
 
 Keras-tuner-style search over the exposed training hyperparameters
-(``learning_rate``, ``batch_size``, ``epochs``, ``weight_decay``):
-candidates are fitted on a seeded train split, scored on held-out data
-(by plain agreement unless ``scoring="reveal"`` is named), and the
-winner is refit on all data. Dropout is
-a fixed method constant (0.5) and is never searched.
+(``learning_rate``, ``batch_size``, ``epochs``, ``weight_decay``, plus
+``l1_penalty`` for text): candidates are fitted on a seeded train split,
+scored on held-out data (by plain agreement unless ``scoring="reveal"`` is
+named), and the winner is refit on all data. The default search space is
+per-modality (:data:`DEFAULT_SPACES`) so each one reaches its own working
+regime. Dropout is a fixed method constant (0.5) and is never searched.
 """
 
 from __future__ import annotations
@@ -19,11 +20,29 @@ import torch
 
 from ruleofthumb.explain import Explainer, _is_path_batch, _is_string_batch, fit_image, fit_tabular, fit_text
 
-DEFAULT_SPACE = {
-    "learning_rate": [0.003, 0.01, 0.03, 0.1],
-    "batch_size": [64, 500, 2000],
-    "epochs": [100, 300, 600],
-    "weight_decay": [0.0, 0.01, 0.05],
+# Per-modality so the search can actually reach each one's working regime: text needs
+# much smaller learning rates and batches (and l1 off), tabular needs the low rates and
+# long fits the papers used. Ranges, not exact paper lookups.
+DEFAULT_SPACES = {
+    "tabular": {
+        "learning_rate": [0.005, 0.01, 0.05, 0.1],
+        "batch_size": [64, 500, 2000],
+        "epochs": [100, 500, 1500],
+        "weight_decay": [0.0, 0.01, 0.05],
+    },
+    "text": {
+        "learning_rate": [1e-6, 1e-5, 1e-4, 0.01],
+        "batch_size": [16, 32, 64],
+        "epochs": [35, 100, 300],
+        "weight_decay": [0.0, 0.01],
+        "l1_penalty": [0.0, 0.01],
+    },
+    "image": {
+        "learning_rate": [0.003, 0.01, 0.05],
+        "batch_size": [500, 2000, 5000],
+        "epochs": [100, 300, 600],
+        "weight_decay": [0.0, 0.01, 0.05],
+    },
 }
 
 _FACTORIES = {"tabular": fit_tabular, "text": fit_text, "image": fit_image}
@@ -166,7 +185,7 @@ def autotune(
             ``"grid"`` enumerates every combination in ``space``.
         n_candidates: number of random-search candidates.
         space: hyperparameter search space; defaults to
-            :data:`DEFAULT_SPACE`. Keys must be a subset of it.
+            the modality's entry in :data:`DEFAULT_SPACES`. Keys must be a subset of it.
         validation_split: fraction of samples held out for scoring.
         scoring: ``"agreement"`` (default) scores candidates by plain
             held-out surrogate-vs-label agreement, running no reveal
@@ -192,13 +211,14 @@ def autotune(
         raise ValueError(f"unknown scoring: {scoring!r}; expected one of {sorted(_SCORINGS)}")
     if not 0 < validation_split < 1:
         raise ValueError("validation_split must be in (0, 1)")
-    space = DEFAULT_SPACE if space is None else space
-    unknown = set(space) - set(DEFAULT_SPACE)
-    if unknown:
-        raise ValueError(f"unknown hyperparameters in space: {sorted(unknown)}")
 
     modality = _resolve_modality(x_inputs, modality)
     factory = _FACTORIES[modality]
+    default = DEFAULT_SPACES[modality]
+    space = default if space is None else space
+    unknown = set(space) - set(default)
+    if unknown:
+        raise ValueError(f"unknown hyperparameters in space for {modality}: {sorted(unknown)}")
     inputs = list(x_inputs) if _is_string_batch(x_inputs) else np.asarray(x_inputs)
     labels = np.asarray(y_outputs).flatten()
     if n_classes is None:

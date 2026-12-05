@@ -222,9 +222,9 @@ black box)? Supply `transform=` (a PIL Image → tensor callable) with
 ### Automatic hyperparameter tuning
 
 `rot.autotune` searches the training hyperparameters
-(`learning_rate`, `batch_size`, `epochs`, `weight_decay`)
-with a seeded validation split, scores candidates by held-out reveal
-fidelity, and returns the winner refit on all data:
+(`learning_rate`, `batch_size`, `epochs`, `weight_decay`, plus `l1_penalty`
+for text) with a seeded validation split, scores candidates by held-out
+surrogate-vs-label agreement, and returns the winner refit on all data:
 
 ```python
 result = rot.autotune(y_outputs=labels, x_inputs=x, search="random",
@@ -240,6 +240,10 @@ and image paths. `n_classes` is inferred from the labels; any other factory
 keyword (`nonlinear`, `l1_penalty`, `mask`, ...) is forwarded to both the
 candidate fits and the final refit. Dropout is not searched — it is fixed
 at 0.5 by the method (every partial observation equally likely).
+`scoring="reveal"` scores candidates by final-step reveal accuracy instead
+of plain agreement. Each modality has its own default search space
+(`ruleofthumb.tune.DEFAULT_SPACES`): text searches much smaller learning
+rates and batches, tabular longer fits.
 
 The factory defaults (`epochs=500, batch_size=5000`) suit tiny inputs.
 Scale them to the data: small tabular batches fit anywhere, while 96px

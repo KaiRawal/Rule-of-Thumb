@@ -224,3 +224,13 @@ def test_autotune_forwards_model_kwargs():
 
     assert result.explainer.model.nonlinear_spec is not None
     assert set(result.best_params) == set(space)
+
+
+def test_default_space_is_modality_aware():
+    from ruleofthumb.tune import DEFAULT_SPACES
+
+    assert "l1_penalty" in DEFAULT_SPACES["text"]  # text can search it
+    assert "l1_penalty" not in DEFAULT_SPACES["tabular"]  # tabular factory has no such knob
+    x, y = _separable_dataset()
+    with pytest.raises(ValueError, match="unknown hyperparameters in space for tabular"):
+        autotune(y, x, modality="tabular", space={"l1_penalty": [0.0]}, seed=0)
