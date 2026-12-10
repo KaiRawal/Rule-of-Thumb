@@ -29,6 +29,24 @@ and the final refit. The defaults suit tiny inputs — do scale `epochs`
 and `batch_size` (16–64 is a sensible neighbourhood) to the size of
 your own data.
 
+### Tuning from any fit with `tune=True`
+
+`fit`, `fit_tabular`, `fit_text` and `fit_image` use exactly your
+settings by default. Pass `tune=True` and they call `rot.autotune` for
+you and return the refit winner, with the search's outcome attached:
+
+```python
+exp = rot.fit_tabular(y_answers, X, seed=0, tune=True)
+exp.best_params_   # same as result.best_params
+exp.best_score_    # its held-out agreement
+```
+
+A dict passes options through to `rot.autotune`:
+`tune={"search": "grid", "space": {"epochs": [100, 300]}}` accepts
+`search`, `space`, `n_candidates`, `scoring` and `validation_split`.
+A default search fits eight candidates plus the final refit; search fewer
+(`tune={"n_candidates": 4}`) or narrow the space to make it cheaper.
+
 ## Saving your work so you don't refit
 
 ```python

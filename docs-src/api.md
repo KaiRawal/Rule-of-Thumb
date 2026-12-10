@@ -9,7 +9,7 @@ the task that matches yours below.
 
 | Symbol | What it does for you |
 |---|---|
-| `fit` | Reads the shape of your inputs, picks the modality, and fits |
+| `fit` | Reads the shape of your inputs, picks the modality, and fits (`tune=True` searches the settings first) |
 | `fit_tabular` | Fits on tables shaped `[N, columns]` |
 | `fit_text` | Fits on sentences — raw strings or `[N, tokens, dim]` plus a mask |
 | `fit_image` | Fits on pictures — file paths or `[N, C, H, W]` plus a mask |
@@ -57,11 +57,14 @@ fitted, everything you can ask lives here:
   order)` turns that replay into accuracy per step.
 - `score` and `predict` simply report the stand-in's own answers.
 
+A tuned explainer also carries `best_params_` (the settings the search
+picked) and `best_score_` (their held-out agreement).
+
 ## Tuning, and getting data in
 
 | Symbol | What it does for you |
 |---|---|
-| `autotune` / `AutotuneResult` | Searches the settings for you, then refits the winner on all data |
+| `autotune` / `AutotuneResult` | Searches the settings for you (also behind `tune=True`), then refits the winner on all data |
 | `embed_texts` / `TextEmbeddings` | Turns strings into embeddings, a mask, and decoded tokens |
 | `load_images` / `ImageBatch` | Turns files into pixels alongside a validity mask |
 | `embed_images` / `ImageEmbeddings` | Turns files into backbone maps alongside a mask |

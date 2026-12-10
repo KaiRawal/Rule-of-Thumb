@@ -360,6 +360,36 @@ def load_explainer(path: str | os.PathLike, *, device: Any | None = None) -> Exp
     return explainer
 
 
+_TUNE_OPTIONS = frozenset({"space", "n_candidates", "scoring", "search", "validation_split"})
+
+
+def _dispatch_tune(modality, tune, y_outputs, x_inputs, passthrough):
+    """Search this modality's hyperparameters via :func:`ruleofthumb.autotune` and return the tuned explainer.
+
+    Called by the factories when ``tune`` is ``True`` or a dict (``None`` /
+    ``False`` run the fixed fit instead). A dict overrides ``space`` /
+    ``n_candidates`` / ``scoring`` / ``search`` / ``validation_split``. The
+    non-searched arguments (``seed``, ``n_classes``, ``device``, ``mask``,
+    backbone/tokenizer, ...) ride along in ``passthrough``; the searched
+    hyperparameters come from the space, so values passed for them are not
+    pinned (use ``tune=None`` or a one-value ``space`` to fix one). ``autotune``
+    refits candidates through the same factory with ``tune=None`` — the
+    recursion guard. The result carries ``best_params_`` / ``best_score_``.
+    """
+    if tune is not True and not isinstance(tune, dict):
+        raise TypeError(f"tune must be True, False, None or a dict of autotune options, got {tune!r}")
+    options = {} if tune is True else dict(tune)
+    unknown = set(options) - _TUNE_OPTIONS
+    if unknown:
+        raise ValueError(f"unknown tune options: {sorted(unknown)}; expected a subset of {sorted(_TUNE_OPTIONS)}")
+    from ruleofthumb.tune import autotune
+
+    result = autotune(y_outputs, x_inputs, modality=modality, **options, **passthrough)
+    explainer = result.explainer
+    explainer.best_params_, explainer.best_score_ = result.best_params, result.best_score
+    return explainer
+
+
 def fit(y_outputs, x_inputs, *, modality="auto", **kwargs):
     """Fit an :class:`Explainer` to black-box outputs, auto-detecting the modality.
 
@@ -369,7 +399,8 @@ def fit(y_outputs, x_inputs, *, modality="auto", **kwargs):
     4 → image ``(N, C, H, W)``. Pass ``modality="tabular" | "text" | "image"``
     explicitly to override. The remaining keyword arguments are forwarded to
     the matching factory (:func:`fit_tabular`, :func:`fit_text` or
-    :func:`fit_image`).
+    :func:`fit_image`), including ``tune=`` (``True`` searches the
+    hyperparameters; the default ``None`` runs the fixed fit).
     """
     if modality == "auto":
         if _is_path_batch(x_inputs):
@@ -400,8 +431,18 @@ def fit_tabular(
     n_classes=2,
     device=None,
     nonlinear=None,
+    tune=None,
 ):
-    """Fit a tabular :class:`Explainer` on ``(N, d)`` feature inputs."""
+    """Fit a tabular :class:`Explainer` on ``(N, d)`` feature inputs.
+
+    ``tune=True`` searches the hyperparameters via :func:`ruleofthumb.autotune`
+    and a dict overrides its options; ``tune=None`` (the default) / ``False``
+    runs the fixed fit with the arguments as given.
+    """
+    if tune is not None and tune is not False:
+        return _dispatch_tune("tabular", tune, y_outputs, x_inputs,
+                              {"seed": seed, "n_classes": n_classes, "device": device,
+                               "nonlinear": nonlinear, "pretrain_epochs": pretrain_epochs})
     labels = _check_label_range(_as_labels(y_outputs), n_classes)
     model = RoT(n_classes, (x_inputs.shape[1],), device=device, nonlinear=nonlinear)
     _warn_if_oversized_batch(batch_size, x_inputs.shape[0])
@@ -435,6 +476,7 @@ def fit_text(
     n_classes=2,
     device=None,
     nonlinear=None,
+    tune=None,
 ):
     """Fit a text :class:`Explainer` on ``(N, tokens, embedding)`` inputs or raw strings.
 
@@ -452,7 +494,14 @@ def fit_text(
 
     Explainers fitted from strings accept the same strings back in every
     public method; each call re-embeds the texts.
+
+    ``tune=True`` searches the hyperparameters via :func:`ruleofthumb.autotune`;
+    ``tune=None`` (the default) / ``False`` runs the fixed fit.
     """
+    if tune is not None and tune is not False:
+        return _dispatch_tune("text", tune, y_outputs, x_inputs,
+                              {"seed": seed, "n_classes": n_classes, "device": device, "nonlinear": nonlinear,
+                               "pretrain_epochs": pretrain_epochs, "mask": mask, "tokenizer": tokenizer, "model": model})
     string_embedder = None
     if _is_string_batch(x_inputs):
         if mask is not None:
@@ -505,6 +554,7 @@ def fit_image(
     n_classes=2,
     device=None,
     nonlinear=None,
+    tune=None,
 ):
     """Fit an image :class:`Explainer` on ``(N, C, H, W)`` inputs or image file paths.
 
@@ -530,7 +580,15 @@ def fit_image(
     method; each call re-loads (and re-embeds) the files. A reloaded
     explainer consumes numeric arrays; the backbone id is recorded in
     ``explainer.backbone`` and the save file for provenance.
+
+    ``tune=True`` searches the hyperparameters via :func:`ruleofthumb.autotune`;
+    ``tune=None`` (the default) / ``False`` runs the fixed fit.
     """
+    if tune is not None and tune is not False:
+        return _dispatch_tune("image", tune, y_outputs, x_inputs,
+                              {"seed": seed, "n_classes": n_classes, "device": device, "nonlinear": nonlinear,
+                               "pretrain_epochs": pretrain_epochs, "mask": mask, "backbone": backbone,
+                               "size": size, "transform": transform})
     image_loader = None
     backbone_id = None
     if _is_string_batch(x_inputs):
