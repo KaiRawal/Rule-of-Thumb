@@ -224,3 +224,38 @@ def test_autotune_forwards_model_kwargs():
 
     assert result.explainer.model.nonlinear_spec is not None
     assert set(result.best_params) == set(space)
+
+
+def _spy_inputs(monkeypatch):
+    """Record the x each tabular factory call receives (candidates first, the refit last)."""
+    from ruleofthumb import tune
+
+    seen, real = [], tune._FACTORIES["tabular"]
+
+    def spy(y_outputs, x_inputs, **kwargs):
+        seen.append(x_inputs)
+        return real(y_outputs, x_inputs, **kwargs)
+
+    monkeypatch.setitem(tune._FACTORIES, "tabular", spy)
+    return seen
+
+
+def test_search_data_is_on_disk_by_default_and_the_temp_folder_is_removed(monkeypatch):
+    import os
+
+    seen = _spy_inputs(monkeypatch)
+    x, y = _separable_dataset()
+    autotune(y, x, modality="tabular", search="grid", space={"learning_rate": [0.05], "epochs": [20]}, seed=0)
+    assert isinstance(seen[0], np.memmap)  # the candidate trained from a file, not a RAM copy
+    assert not os.path.exists(os.path.dirname(seen[0].filename))  # temporary folder removed after the search
+    assert not isinstance(seen[-1], np.memmap)  # the refit uses the caller's own data
+
+
+def test_cache_dir_false_keeps_memory_and_a_path_keeps_the_files(monkeypatch, tmp_path):
+    seen = _spy_inputs(monkeypatch)
+    x, y = _separable_dataset()
+    space = {"learning_rate": [0.05], "epochs": [20]}
+    autotune(y, x, modality="tabular", search="grid", space=space, seed=0, cache_dir=False)
+    assert not isinstance(seen[0], np.memmap)
+    autotune(y, x, modality="tabular", search="grid", space=space, seed=0, cache_dir=tmp_path)
+    assert (tmp_path / "x_train.npy").exists() and (tmp_path / "x_val.npy").exists()  # a chosen folder is kept
