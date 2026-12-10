@@ -29,6 +29,9 @@ and the final refit. The defaults suit tiny inputs — do scale `epochs`
 and `batch_size` (16–64 is a sensible neighbourhood) to the size of
 your own data.
 
+With four or more candidates, `rot.autotune` trains each one for about a
+third of its epochs first and finishes only the better half.
+
 ## Saving your work so you don't refit
 
 ```python

@@ -4,8 +4,9 @@ Keras-tuner-style search over the exposed training hyperparameters
 (``learning_rate``, ``batch_size``, ``epochs``, ``weight_decay``):
 candidates are fitted on a seeded train split, scored on held-out data
 (by plain agreement unless ``scoring="reveal"`` is named), and the
-winner is refit on all data. Dropout is
-a fixed method constant (0.5) and is never searched.
+winner is refit on all data. With four or more candidates the search
+screens them cheaply and finishes only the better half (successive
+halving). Dropout is a fixed method constant (0.5) and is never searched.
 """
 
 from __future__ import annotations
@@ -210,16 +211,35 @@ def autotune(
     train_kwargs = _split_kwargs(model_kwargs, train_idx, len(inputs))
     val_mask = _split_value(model_kwargs.get("mask"), val_idx, len(inputs))
 
-    trials = []
-    for i, params in enumerate(_candidates(space, search, n_candidates, seed)):
-        candidate_seed = None if seed is None else seed + i
-        candidate = factory(
-            y_train, x_train, seed=candidate_seed, device=device, n_classes=n_classes, **train_kwargs, **params
-        )
-        score = _SCORINGS[scoring](candidate, x_val, y_val, mask=val_mask)
-        trials.append({"params": params, "score": score})
-    trials.sort(key=lambda trial: trial["score"], reverse=True)
+    def evaluate(params, seed_i, epochs=None):
+        """Fit one candidate, optionally at a reduced epoch budget, and score it."""
+        call = {**train_kwargs, **params}  # searched params win over caller-pinned kwargs; screen epochs win over both
+        if epochs is not None:
+            call["epochs"] = epochs
+        candidate = factory(y_train, x_train, seed=seed_i, device=device, n_classes=n_classes, **call)
+        return {"params": params, "score": _SCORINGS[scoring](candidate, x_val, y_val, mask=val_mask)}
+
+    trials = _search(evaluate, _candidates(space, search, n_candidates, seed), seed)
 
     best = trials[0]
     explainer = factory(y_outputs, x_inputs, seed=seed, device=device, n_classes=n_classes, **model_kwargs, **best["params"])
     return AutotuneResult(explainer=explainer, best_params=best["params"], best_score=best["score"], trials=trials)
+
+
+def _search(evaluate, candidates, seed):
+    """Run the candidates (successive halving with 4+), rank them, and return the trials best first."""
+    seeds = [None if seed is None else seed + i for i in range(len(candidates))]
+    if len(candidates) >= 4:
+        # Successive halving (ToDo 20): screen every candidate at ~1/3 of its epochs, then finish only the
+        # better-scoring half at full epochs. Pruned candidates stay in the record with their screen score, but
+        # cannot win: a 1/3-epoch score is not comparable to a full-epoch one.
+        # ponytail: fixed 1/3 rung and top-half keep; a multi-rung schedule only pays off past ~tens of candidates.
+        screen = [evaluate(p, s, epochs=max(1, p.get("epochs", 300) // 3)) for p, s in zip(candidates, seeds)]
+        ranked = sorted(range(len(candidates)), key=lambda j: screen[j]["score"], reverse=True)
+        survivors = set(ranked[: (len(candidates) + 1) // 2])
+        trials = [evaluate(candidates[j], seeds[j]) if j in survivors else {**screen[j], "pruned": True}
+                  for j in range(len(candidates))]
+    else:
+        trials = [evaluate(p, s) for p, s in zip(candidates, seeds)]
+    trials.sort(key=lambda trial: (trial.get("pruned", False), -trial["score"]))  # only finished candidates can win
+    return trials

@@ -240,6 +240,9 @@ and image paths. `n_classes` is inferred from the labels; any other factory
 keyword (`nonlinear`, `l1_penalty`, `mask`, ...) is forwarded to both the
 candidate fits and the final refit. Dropout is not searched — it is fixed
 at 0.5 by the method (every partial observation equally likely).
+With four or more candidates the search runs cheaply first (successive
+halving): each candidate trains for about a third of its epochs and only
+the better half finishes.
 
 The factory defaults (`epochs=500, batch_size=5000`) suit tiny inputs.
 Scale them to the data: small tabular batches fit anywhere, while 96px
