@@ -400,8 +400,17 @@ def fit_tabular(
     n_classes=2,
     device=None,
     nonlinear=None,
+    patience=None,
+    min_delta=1e-3,
+    check_every=10,
 ):
-    """Fit a tabular :class:`Explainer` on ``(N, d)`` feature inputs."""
+    """Fit a tabular :class:`Explainer` on ``(N, d)`` feature inputs.
+
+    ``patience`` enables plateau-stop: training ends once train agreement
+    stops improving by ``min_delta`` for ``patience`` checks (every
+    ``check_every`` epochs), with ``epochs`` as the max cap. ``None`` (the
+    default) runs every epoch.
+    """
     labels = _check_label_range(_as_labels(y_outputs), n_classes)
     model = RoT(n_classes, (x_inputs.shape[1],), device=device, nonlinear=nonlinear)
     _warn_if_oversized_batch(batch_size, x_inputs.shape[0])
@@ -414,6 +423,9 @@ def fit_tabular(
         pretrain_epochs=pretrain_epochs,
         weight_decay=weight_decay,
         seed=seed,
+        patience=patience,
+        min_delta=min_delta,
+        check_every=check_every,
     )
     return _attach_fit_quality(Explainer(model, "tabular"), _as_float_inputs(x_inputs), labels)
 
@@ -435,6 +447,9 @@ def fit_text(
     n_classes=2,
     device=None,
     nonlinear=None,
+    patience=None,
+    min_delta=1e-3,
+    check_every=10,
 ):
     """Fit a text :class:`Explainer` on ``(N, tokens, embedding)`` inputs or raw strings.
 
@@ -452,6 +467,8 @@ def fit_text(
 
     Explainers fitted from strings accept the same strings back in every
     public method; each call re-embeds the texts.
+
+    ``patience`` enables plateau-stop (off by default; see :func:`fit_tabular`).
     """
     string_embedder = None
     if _is_string_batch(x_inputs):
@@ -481,6 +498,9 @@ def fit_text(
         pretrain_epochs=pretrain_epochs,
         weight_decay=weight_decay,
         seed=seed,
+        patience=patience,
+        min_delta=min_delta,
+        check_every=check_every,
     )
     labels = _as_labels(y_outputs)
     return _attach_fit_quality(
@@ -505,6 +525,9 @@ def fit_image(
     n_classes=2,
     device=None,
     nonlinear=None,
+    patience=None,
+    min_delta=1e-3,
+    check_every=10,
 ):
     """Fit an image :class:`Explainer` on ``(N, C, H, W)`` inputs or image file paths.
 
@@ -530,6 +553,8 @@ def fit_image(
     method; each call re-loads (and re-embeds) the files. A reloaded
     explainer consumes numeric arrays; the backbone id is recorded in
     ``explainer.backbone`` and the save file for provenance.
+
+    ``patience`` enables plateau-stop (off by default; see :func:`fit_tabular`).
     """
     image_loader = None
     backbone_id = None
@@ -564,6 +589,9 @@ def fit_image(
         pretrain_epochs=pretrain_epochs,
         weight_decay=weight_decay,
         seed=seed,
+        patience=patience,
+        min_delta=min_delta,
+        check_every=check_every,
     )
     labels = _as_labels(y_outputs)
     explainer = Explainer(rot, "image", image_loader=image_loader)

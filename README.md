@@ -246,6 +246,19 @@ Scale them to the data: small tabular batches fit anywhere, while 96px
 images want `batch_size=16–64` with modest epochs. A `batch_size` larger
 than N warns (training runs full-batch).
 
+### Stopping when the fit plateaus
+
+`patience=` stops training once train agreement stops improving: it is
+checked every `check_every` epochs (default 10), and training ends after
+`patience` checks without a gain of at least `min_delta` (default `1e-3`).
+`epochs` then acts as the upper limit. It is off by default (`None`) and
+works for `rot.autotune` too: pass it there and every candidate and the
+final refit stop early.
+
+```python
+exp = rot.fit_tabular(labels, X, epochs=2000, patience=3, seed=0)
+```
+
 ### Saving and loading
 
 Fitted explainers round-trip through `Explainer.save` / `load_explainer`
