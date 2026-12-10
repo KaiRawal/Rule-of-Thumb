@@ -29,6 +29,15 @@ and the final refit. The defaults suit tiny inputs — do scale `epochs`
 and `batch_size` (16–64 is a sensible neighbourhood) to the size of
 your own data.
 
+## Checking a fit on new data
+
+`exp.evaluate(X_new, y_new)` reports how often the stand-in agrees with
+the black box on data you choose (ideally data it never trained on),
+warning below 0.75. `reveal=True` adds the reveal-curve area against a
+random order (`reveal_gap`); `rationales=` (a boolean mask of the units
+a person marked as important) adds how well the importances find them
+(`rationale_auroc`). It never refits.
+
 ## Saving your work so you don't refit
 
 ```python
