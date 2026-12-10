@@ -29,6 +29,10 @@ and the final refit. The defaults suit tiny inputs — do scale `epochs`
 and `batch_size` (16–64 is a sensible neighbourhood) to the size of
 your own data.
 
+Each kind of input has its own default spread to search
+(`ruleofthumb.tune.DEFAULT_SPACES`): text needs far smaller learning
+rates than tables.
+
 ## Saving your work so you don't refit
 
 ```python
