@@ -224,3 +224,17 @@ def test_autotune_forwards_model_kwargs():
 
     assert result.explainer.model.nonlinear_spec is not None
     assert set(result.best_params) == set(space)
+
+
+def test_ties_break_toward_the_cheaper_fit(monkeypatch):
+    from ruleofthumb import tune
+
+    x, y = _separable_dataset()
+    monkeypatch.setitem(tune._FACTORIES, "tabular", lambda y_outputs, x_inputs, **kwargs: kwargs)
+    monkeypatch.setitem(tune._SCORINGS, "agreement", lambda candidate, x_val, y_val, mask=None: 1.0)  # all tie
+
+    def pick(space):
+        return autotune(y, x, modality="tabular", search="grid", space=space, seed=0).best_params
+
+    assert pick({"epochs": [300, 100]}) == {"epochs": 100}  # fewer epochs wins a tie
+    assert pick({"batch_size": [64, 500]}) == {"batch_size": 500}  # then the larger batch
