@@ -34,7 +34,7 @@ the task that matches yours below.
 
 ```{eval-rst}
 .. autoclass:: ruleofthumb.Explainer
-   :members: get_explanation, get_order, ordered_predict, score_ordering, score, predict, save
+   :members: get_explanation, get_order, ordered_predict, score_ordering, score, predict, evaluate, save
 ```
 
 ```{eval-rst}
@@ -56,6 +56,8 @@ fitted, everything you can ask lives here:
   uncovering in rank order, and `score_ordering(inputs, answers,
   order)` turns that replay into accuracy per step.
 - `score` and `predict` simply report the stand-in's own answers.
+- `evaluate(inputs, answers)` measures agreement on data you choose,
+  optionally with the reveal gap and a rationale comparison.
 
 ## Tuning, and getting data in
 
