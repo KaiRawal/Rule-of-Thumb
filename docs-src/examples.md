@@ -1,8 +1,8 @@
 # Examples
 
-These notebooks actually run — every one is re-executed from scratch
-on each site build, so what you read is what you would get. Begin at
-the top: dummy data, plain CPU, a few seconds each.
+These notebooks are shown with the outputs saved when they were last
+run; the site build does not re-run them. Begin at the top: dummy
+data, plain CPU, a few seconds each.
 
 ## Gentle beginnings
 
@@ -65,11 +65,7 @@ time once the mechanics feel natural:
 ```{toctree}
 :hidden:
 :maxdepth: 1
+:glob:
 
-notebooks/01_tabular_quickstart
-notebooks/02_text_quickstart
-notebooks/03_image_quickstart
-notebooks/06_shapes_demo
-notebooks/04_hatexplain
-notebooks/05_salicon
+notebooks/*
 ```

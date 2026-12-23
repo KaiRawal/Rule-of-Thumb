@@ -38,8 +38,8 @@ one wheel, import prints `$VER`. Delete and rebuild `dist/` if stale
 artifacts linger (`rm -rf dist/ && uv build`).
 
 Docs build (one command, venv only — stages the `examples/` notebooks as
-generated copies under `docs-src/notebooks/`, re-executes them with the
-execution cache, validates links; output goes to a throwaway dir, nothing
+generated copies under `docs-src/notebooks/`, shows their saved outputs
+(no re-run), validates links; output goes to a throwaway dir, nothing
 is committed):
 
 ```bash

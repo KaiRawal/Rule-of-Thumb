@@ -86,7 +86,7 @@ https://rule-of-thumb.readthedocs.io/ (stable `/en/stable/development.html`, lat
 
 To build the docs site locally (from the repo root, one command — stages
 the `examples/` notebooks under `docs-src/notebooks/` (gitignored),
-re-executes them, and validates links; output goes to a temp dir, nothing
+shows their saved outputs (no re-run), and validates links; output goes to a temp dir, nothing
 is committed):
 
 ```bash
