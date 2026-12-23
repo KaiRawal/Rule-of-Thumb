@@ -28,8 +28,7 @@ exclude_patterns = ["_build"]
 
 myst_enable_extensions = ["colon_fence", "deflist"]
 
-nb_execution_mode = "auto"
-nb_execution_timeout = 600
+nb_execution_mode = "off"  # notebooks are shown with their saved outputs, never re-run
 
 autodoc_member_order = "bysource"
 napoleon_google_docstring = True

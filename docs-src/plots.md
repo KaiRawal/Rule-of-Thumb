@@ -14,7 +14,7 @@ fig.savefig("waterfall.png")  # or fig.show(), display(fig), ...
 All snippets below are copy-paste runnable (CPU, seconds) once you
 have a fitted explainer. Each names the notebook cell where it runs
 end to end under [Examples](examples.md) — those notebooks are
-re-executed on every docs build, so what you read is what you get.
+shown with the outputs saved when they were last run.
 The static cards alongside are pre-generated illustrations from
 `docs-src/_figures/generate_figures.py` (synthetic dummy data, not
 fitted explanations).
