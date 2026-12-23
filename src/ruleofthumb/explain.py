@@ -106,6 +106,17 @@ def _check_label_range(labels, n_classes):
     return labels
 
 
+def _shuffle_order(order, rng):
+    """A random reveal order: keep each row's padding (-1) in place, shuffle its valid unit indices."""
+    out = order.copy().reshape(len(order), -1)
+    for row in out:
+        idx = np.flatnonzero(row >= 0)
+        vals = row[idx]
+        rng.shuffle(vals)
+        row[idx] = vals
+    return out.reshape(order.shape)
+
+
 class Explainer:
     """Fitted Rule-of-Thumb explainer.
 
@@ -267,6 +278,55 @@ class Explainer:
     def score_ordering(self, *args, **kwargs):
         """See :meth:`ruleofthumb.core.RoT.score_ordering`. Accepts raw strings / file paths."""
         return self._delegate("score_ordering", args, kwargs)
+
+    def evaluate(self, x, y, *, mask=None, reveal=False, rationales=None, seed=0):
+        """Report realised fit-quality measures for this explainer (opt-in, no refit).
+
+        Always returns ``agreement`` (surrogate-vs-label on the given data; below
+        0.75, the same threshold as ``train_agreement_``, it also warns). ``reveal=True`` adds ``reveal_auc`` / ``reveal_auc_random``
+        and their difference ``reveal_gap`` (reveal-curve AUC vs a seeded random order).
+        Passing per-unit ``rationales`` (a boolean array shaped like the reveal units:
+        ``(N, T)`` text, ``(N, H, W)`` image, ``(N, D)`` tabular) adds ``rationale_auroc``
+        of the importance magnitudes against them, with a random baseline
+        ``rationale_auroc_random`` (needs scikit-learn). Interventions on the black box are never run here.
+        """
+        mk = {"mask": mask} if mask is not None else {}
+        y = np.asarray(y).flatten()
+        preds = np.asarray(self.predict(x, **mk).cpu())
+        agreement = float((preds == y).mean())
+        if agreement < _FIT_QUALITY_THRESHOLD:
+            warnings.warn(
+                f"low agreement ({agreement:.3f} < {_FIT_QUALITY_THRESHOLD}); explanations may be unreliable.", stacklevel=2
+            )
+        out = {"agreement": agreement}
+
+        if reveal:
+            order = np.asarray(self.get_order(x, **mk))
+            yt = torch.from_numpy(y.astype(np.int64))
+            rot_auc = float(np.asarray(self.score_ordering(x, yt, order)).mean())
+            rand_auc = float(np.asarray(self.score_ordering(x, yt, _shuffle_order(order, np.random.RandomState(seed)))).mean())
+            out.update(reveal_auc=rot_auc, reveal_auc_random=rand_auc, reveal_gap=rot_auc - rand_auc)
+
+        if rationales is not None:
+            rationales = np.asarray(rationales)
+            unit = np.abs(self.get_explanation(x, **mk))  # (N, [classes], *unit_dims, [embedding])
+            while unit.ndim > rationales.ndim:            # reduce to the rationale (per-unit) shape
+                if rationales.ndim > 1 and unit.shape[1] == rationales.shape[1]:
+                    unit = unit.sum(axis=-1)              # axis 1 already a unit dim -> extra axis is trailing
+                else:
+                    unit = unit.sum(axis=1)               # axis 1 is the class axis
+            keep = np.asarray(mask).astype(bool) if mask is not None else np.ones(rationales.shape, dtype=bool)
+            labels = rationales[keep].ravel().astype(int)
+            try:
+                from sklearn.metrics import roc_auc_score
+            except ImportError as _exc:
+                raise ImportError("rationales= needs scikit-learn: pip install scikit-learn") from _exc
+            if np.unique(labels).size < 2:  # empty or one class only: AUROC is undefined
+                out["rationale_auroc"] = out["rationale_auroc_random"] = float("nan")
+            else:
+                out["rationale_auroc"] = float(roc_auc_score(labels, unit[keep].ravel()))
+                out["rationale_auroc_random"] = float(roc_auc_score(labels, np.random.RandomState(seed).rand(labels.size)))
+        return out
 
     def save(self, path):
         """Persist this explainer to ``path`` for reloading without refitting.
